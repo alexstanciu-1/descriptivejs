@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Recursive keyed refresh</title>
+<main q-data="{tree: [{id:'parent', children:[{id:'A',label:'A'},{id:'B',label:'B'},{id:'C',label:'C'}]},{id:'control'}]}">
+  <template q-func="branch(items)">
+    <ul><template q-each="item in items" :key="item.id">
+      <li :data-id="item.id"><b q-text="item.label"></b><input><template q-call="branch(item.children)"></template></li>
+    </template></ul>
+  </template>
+  <template q-call="branch(tree)"></template>
+</main>
+<pre id="result">Running</pre>
+<script type="module">
+window.addEventListener('load', async () => {
+  const result = document.querySelector('#result');
+  const row = id => document.querySelector(`li[data-id="${id}"]`);
+  function check(ok, reason) { if (!ok) throw Error(reason); }
+  try {
+    window.$config = {url_ctrl:'data:text/javascript,export default {}', base_href:''};
+    await import('../src/core/main.js');
+    for (let i=0; i<100 && !row('C'); i++) await new Promise(resolve=>setTimeout(resolve,10));
+    const parent = row('parent'), control = row('control');
+    const siblings = document.querySelector('main').__ctx.data.tree[0];
+    const savedB = siblings.children[1], original = row('B');
+    const label = original.querySelector('b'), input = original.querySelector('input');
+    savedB.label = 'edited';
+    check(label.textContent === 'edited', 'leaf edit');
+    input.value = 'unfinished';
+    input.focus();
+    input.setSelectionRange(2,6);
+    // Move B itself first, then rotate it again, then insert and delete siblings.
+    for (const ids of [['B','C','A'], ['C','A','B'], ['D','B','A']]) {
+      siblings.children = ids.map(id => ({id, label:id+' fresh'}));
+      check([...parent.querySelectorAll('li')].map(el=>el.dataset.id).join() === ids.join(), 'row order');
+      check(siblings.children[ids.indexOf('B')] === savedB && savedB.id === 'B', 'B proxy identity');
+      check(row('B') === original && original.querySelector('b') === label &&
+            original.querySelector('input') === input, 'B DOM identity');
+      check(label.textContent === 'B fresh', 'server label');
+      check(document.activeElement === input && input.value === 'unfinished' &&
+            input.selectionStart === 2 && input.selectionEnd === 6, 'draft, focus and selection');
+      savedB.label = 'after refresh';
+      check(label.textContent === 'after refresh', 'saved proxy still updates B');
+      check(row('parent') === parent && row('control') === control, 'surrounding tree');
+    }
+    result.textContent='PASS';
+  } catch(error) { result.textContent='FAIL: '+error.message; throw error; }
+});
+</script>

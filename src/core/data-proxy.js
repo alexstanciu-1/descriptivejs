@@ -1,3 +1,4 @@
+import {ListKey} from './list-key.js';
 import {DLib, DConfig, D_key_none} from './main.js';
 import DModel from './model.js';
 
@@ -253,7 +254,7 @@ export const DProxyHdl = {
 		return $is_obj ? $r.$p : $r;
 	},
 	
-	set: function(obj, prop, value, proxy, byRef, $model, $debug)
+	set: function(obj, prop, value, proxy, byRef, $model, $debug, copyTarget)
 	{
 		// console.log('set: ', prop);
 		if ($debug)
@@ -334,7 +335,8 @@ export const DProxyHdl = {
 					byRef = DProxy.byRef;
 
 				var $val_is_arr = Array.isArray($val);
-				var $old_is_obj = (typeof($old) === 'object') && ($old !== null);
+				const reusable = copyTarget === undefined ? $old : copyTarget;
+				var $old_is_obj = (typeof reusable === 'object') && reusable !== null;
 								
 				// if it's not a proxy, make it
 				if (byRef === true)
@@ -344,10 +346,11 @@ export const DProxyHdl = {
 					obj[prop] = $new_obj;
 					$has_changes = true;
 				}
-				else if ($old_is_obj && (Array.isArray($old) === $val_is_arr))
+				else if ($old_is_obj && (Array.isArray(reusable) === $val_is_arr))
 				{
-					$new_obj = $old;
-					$has_changes = false;
+					$new_obj = reusable;
+					obj[prop] = reusable;
+					$has_changes = reusable !== $old;
 				}
 				else
 				{
@@ -437,11 +440,11 @@ export const DProxyHdl = {
 					
 					if ($val_is_arr)
 					{
-						// @TODO :: IN CASE WE REUSE !!! WE NEED TO MAKE THIS SMARTER !!!
+						const matches = ListKey.matchingRecords($new_obj, $val);
 						for (var $i = 0; $i < $val.length; $i++)
 							// $proxy[$i] = $val[$i];
 							// proxy, byRef, $async_handler, $debug
-							this.set($new_obj, $i, $val[$i], $proxy, undefined, $prop_model, $debug);
+							this.set($new_obj, $i, $val[$i], $proxy, undefined, $prop_model, $debug, matches?.[$i]);
 						
 						// @TODO - optimize this | it's just for testing
 						if ($val.length < $new_obj.length)

@@ -1,3 +1,4 @@
+import {ListKey} from './list-key.js';
 
 import {DLib, DConfig, D_key_none} from './main.js';
 import {DProxy, DProxyHdl, DDelete_Sym, DAnyProp_Sym} from './data-proxy.js';
@@ -887,7 +888,9 @@ export class DNode
 					{
 						const [$expression, $item_name, $key_name, $index_name] = $for_parts;
 						this.forInfo = [$item_name, $key_name, $index_name];
-						this.setupExp($expression, 'for', true);
+						if (this.attrs[':key'] !== undefined)
+						this.listKey = new ListKey(this.attrs[':key'], $item_name);
+					this.setupExp($expression, 'for', true);
 					}
 					
 					break;
@@ -933,18 +936,6 @@ export class DNode
 						this.setupExp($val, $_k, true);
 					break;
 				}
-
-				// case ":key":
-				// {
-				//	alert(':key | ' + $k + ' | ' + $val);
-				//	var $key_parts = $val.split(/\s*\,\s*/g);
-				//	this.each_key = 'return ' + 
-				//				(($key_parts.length > 1) ? $key_parts.join('.$val + "\\n" + ') + '.$val' : 
-				//						$val + '.$val') + ';';
-				//	this.each_key_obj = 'return ' + (($key_parts.length > 1) ? $key_parts.join(' + "\\n" + ') : $val) + ';';
-				//	this.with_key = true;
-				//	break;
-				// }
 
 				case 'q-init':
 				case '@init':
@@ -1113,10 +1104,62 @@ export class DNode
 		}
 	}
 	
+	updateKeyedRows(items)
+	{
+		const previous = this.keyedRows || new Map();
+		const next = new Map();
+		const indexed = this.listKey.index(items ?? []);
+		if (items)
+			this.listKey.register(items);
+		const parent = this.dom.parentNode;
+		let anchor = this.dom;
+		const created = [];
+		for (const [key, item] of indexed)
+		{
+			let row = previous.get(key);
+			if (!row)
+			{
+				const fragment = document.createDocumentFragment();
+				row = this.createLoopNode(next.size, fragment, item);
+				parent.insertBefore(fragment, anchor.nextSibling);
+				created.push(row);
+			}
+			else
+			{
+				DProxyHdl.passByRef(row._obj, this.forInfo[0], item, row.data);
+				if (row.dom !== anchor.nextSibling)
+				{
+					if (parent.moveBefore && parent.isConnected)
+						parent.moveBefore(row.dom, anchor.nextSibling);
+					else
+					{
+						const focus = document.activeElement;
+						const restore = row.dom.contains(focus);
+						parent.insertBefore(row.dom, anchor.nextSibling);
+						if (restore)
+							focus.focus({preventScroll:true});
+					}
+				}
+			}
+			row.data_key = next.size;
+			next.set(key, row);
+			anchor = row.dom;
+		}
+		for (const [key, row] of previous)
+			if (!next.has(key))
+				row.remove();
+		this.keyedRows = next;
+		for (const row of created)
+			row.flow_exec(true);
+	}
+
 	exp_changed_for($has_exp, $exp_return)
 	{
 		if (!$has_exp)
 			$exp_return = this.executeExp('for');
+
+		if (this.listKey)
+			return this.updateKeyedRows($exp_return);
 
 		/**
 		 * Logic should be:
