@@ -39,7 +39,7 @@ window.addEventListener('load', async () => {
     let raw;
     try { raw = b.$$qproxy$[0]; } finally { DProxyHdl.$gp = false; }
     function labelWatchers() {
-      return Object.values(raw.$w.label).filter(type => type === 'text' || type.text).length;
+      return Array.from(raw.$w.label.values()).filter(type => type === 'text' || type.text).length;
     }
 
     const first = rowB().querySelector('section');

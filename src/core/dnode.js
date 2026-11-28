@@ -1104,14 +1104,14 @@ export class DNode
 			{
 				if (reads.has(bucket))
 					continue;
-				const types = bucket[this.id];
+				const types = bucket.get(this.id);
 				if (typeof types === 'object')
 				{
 					delete types[type];
 					if (Object.keys(types).length)
 						continue;
 				}
-				delete bucket[this.id];
+				bucket.delete(this.id);
 				this.watchBuckets.delete(bucket);
 			}
 		}
@@ -1476,7 +1476,7 @@ export class DNode
 		if (this.watchBuckets)
 		{
 			for (const bucket of this.watchBuckets)
-				delete bucket[this.id];
+				bucket.delete(this.id);
 			this.watchBuckets.clear();
 		}
 		if (this.listenerTypes)
