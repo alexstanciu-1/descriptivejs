@@ -156,9 +156,10 @@ export const DProxy = {
 
 export const DProxyHdl = {
 
-	registerWatch: function($w, $prop, $node_id, $type)
+	registerWatch: function($w, $prop, $node_id, $type, reads)
 	{
 		const $wp = ($w[$prop] || ($w[$prop] = {}));
+		reads?.add($wp);
 		const $existing = $wp[$node_id];
 		if ($existing === undefined)
 		{
@@ -210,7 +211,7 @@ export const DProxyHdl = {
 			{
 				// for must wildcard listen on all the properties
 				const $rw = obj.$w || (obj.$w = {});
-				this.registerWatch($rw, DAnyProp_Sym, DProxy.wt[0], DProxy.wt[1]);
+				this.registerWatch($rw, DAnyProp_Sym, ...DProxy.wt);
 			}
 			return undefined;
 		}
@@ -241,7 +242,7 @@ export const DProxyHdl = {
 					// console.log("Before: ", JSON.stringify(obj.$w), DProxy.wt);
 				// console.log('watch::', prop, DProxy.wt[1], DProxy.wt[0], ' | obj: ', obj, ' | proxy: ', proxy);
 				const $w = obj.$w || (obj.$w = {});
-				this.registerWatch($w, prop, DProxy.wt[0], DProxy.wt[1]);
+				this.registerWatch($w, prop, ...DProxy.wt);
 			}
 			// either one or a list
 			else if (DProxy.wts !== null)
@@ -414,7 +415,7 @@ export const DProxyHdl = {
 						(typeof($wtch) === 'object') ? Object.assign($dli, $wtch) : $dli[$wtch] = true;
 					}
 					else
-						DProxy.changes[$id] = $wtch;
+						DProxy.changes[$id] = typeof $wtch === 'object' ? {...$wtch} : $wtch;
 				}
  
 				$w_any = $ow[DAnyProp_Sym];
@@ -430,7 +431,7 @@ export const DProxyHdl = {
 						(typeof($wtch) === 'object') ? Object.assign($dli, $wtch) : ($dli[$wtch] = true);
 					}
 					else
-						DProxy.changes[$id] = $wtch;
+						DProxy.changes[$id] = typeof $wtch === 'object' ? {...$wtch} : $wtch;
 				}
 				// DLib.log('$watchers after', DProxy.changes);
 			}
@@ -518,7 +519,7 @@ export const DProxyHdl = {
 					// console.log("Before: ", JSON.stringify(obj.$w), DProxy.wt);
 				// console.log('watch::', prop, DProxy.wt[1], DProxy.wt[0], ' | obj: ', obj, ' | proxy: ', proxy);
 				const $w = obj.$w || (obj.$w = {});
-				this.registerWatch($w, prop, DProxy.wt[0], DProxy.wt[1]);
+				this.registerWatch($w, prop, ...DProxy.wt);
 			}
 			// either one or a list
 			else if (DProxy.wts !== null)

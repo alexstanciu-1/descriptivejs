@@ -1041,12 +1041,12 @@ export class DNode
 		*/
 		var $func = this.exps[$type];
 		var $ret;
+		const outerWatch = DProxy.wt;
+		const outerExec = DProxy.in_exec;
+		const reads = ($with_watch === undefined || $with_watch) ? new Set() : null;
+		DProxy.wt = reads ? [this.id, $type, reads] : null;
 		try
 		{
-			if (($with_watch === undefined) || $with_watch)
-			{
-				DProxy.wt = [this.id, $type];
-			}
 			// safer-eval
 			// $ret = $func.apply(this, [this.data]);
 			DProxy.in_exec = true;
@@ -1085,14 +1085,39 @@ export class DNode
 		}
 		finally
 		{
-			DProxy.in_exec = false;
-			if (($with_watch === undefined) || $with_watch)
-				DProxy.wt = null;
+			DProxy.wt = outerWatch;
+			DProxy.in_exec = outerExec;
+			if (reads && DLib.nodes[this.id] === this)
+				this.updateBindingReads($type, reads);
 		}
 		
 		return $ret;
 	}
 	
+	updateBindingReads(type, reads)
+	{
+		this.bindingReads ??= new Map();
+		const previous = this.bindingReads.get(type);
+		if (previous)
+		{
+			for (const bucket of previous)
+			{
+				if (reads.has(bucket))
+					continue;
+				const types = bucket[this.id];
+				if (typeof types === 'object')
+				{
+					delete types[type];
+					if (Object.keys(types).length)
+						continue;
+				}
+				delete bucket[this.id];
+				this.watchBuckets.delete(bucket);
+			}
+		}
+		this.bindingReads.set(type, reads);
+	}
+
 	handleChanges($changes, $force)
 	{
 		for (var $k in $changes)
@@ -1447,6 +1472,7 @@ export class DNode
 	{
 		delete DLib.nodes[this.id];
 		delete DProxy.changes[this.id];
+		this.bindingReads?.clear();
 		if (this.watchBuckets)
 		{
 			for (const bucket of this.watchBuckets)

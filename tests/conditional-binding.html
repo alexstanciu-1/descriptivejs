@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Conditional binding dependencies</title>
+<main q-data="{sale:false,price:10,salePrice:8,pin:false}">
+  <b q-text="sale ? salePrice : price" :title="pin ? price : 'regular'"></b>
+</main>
+<pre id="result">Running</pre>
+<script type="module">
+window.addEventListener('load', async () => {
+  const result = document.querySelector('#result');
+  try {
+    window.$config = {url_ctrl:'data:text/javascript,export default {}', base_href:''};
+    await import('../src/core/main.js');
+    const el = document.querySelector('b');
+    for (let i=0; i<100 && el.textContent!=='10'; i++) await new Promise(resolve=>setTimeout(resolve,10));
+    const data = document.querySelector('main').__ctx.data;
+    const ctx = el.__ctx, execute = ctx.executeExp;
+    let runs = [];
+    ctx.executeExp = function(type,...args) {
+      runs.push(type);
+      return execute.call(this,type,...args);
+    };
+    const mutations = new MutationObserver(()=>{});
+    mutations.observe(el,{attributes:true,childList:true,characterData:true,subtree:true});
+    function step(key,value,expectedRuns,expectedWrites,text,title) {
+      runs = [];
+      data[key] = value;
+      const writes = mutations.takeRecords().length;
+      if (runs.sort().join() !== expectedRuns.sort().join() || writes !== expectedWrites ||
+          el.textContent !== text || el.title !== title)
+        throw Error(`${key}=${value}: runs=[${runs}], writes=${writes}, text=${el.textContent}, title=${el.title}`);
+    }
+    step('salePrice',7,[],0,'10','regular');
+    step('sale',true,['text'],1,'7','regular');
+    step('price',11,[],0,'7','regular');
+    step('salePrice',6,['text'],1,'6','regular');
+    step('sale',false,['text'],1,'11','regular');
+    step('salePrice',5,[],0,'11','regular');
+    // Both bindings now read price; switching the text branch must preserve the title subscription.
+    step('pin',true,[':title'],1,'11','11');
+    step('price',12,['text',':title'],2,'12','12');
+    step('sale',true,['text'],1,'5','12');
+    step('price',13,[':title'],1,'5','13');
+    step('pin',false,[':title'],1,'5','regular');
+    step('price',14,[],0,'5','regular');
+    result.textContent='PASS';
+  } catch(error) { result.textContent='FAIL: '+error.message; throw error; }
+});
+</script>
