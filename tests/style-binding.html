@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Style binding ownership regression</title>
+<style>#card { color: blue }</style>
+<main q-data="{price: 1000, active: true}">
+  <article id="card" style="opacity: 0.9 !important; margin-left: 3px; line-height: 16px"
+    :style="active ? {opacity: price >= 1200 ? 0.5 : 0.75, color: 'red', margin: '4px', '--accent': 'gold'} : {}"></article>
+</main>
+<pre id="result">Running</pre>
+<script type="module">
+window.addEventListener('load', async () => {
+  const card = document.querySelector('#card');
+  const style = card.style;
+  const result = document.querySelector('#result');
+  let writes = 0;
+  for (const method of ['setProperty', 'removeProperty']) {
+    const native = CSSStyleDeclaration.prototype[method];
+    CSSStyleDeclaration.prototype[method] = function (...args) {
+      if (this === style) writes++;
+      return native.apply(this, args);
+    };
+  }
+  const mutations = new MutationObserver(() => {});
+  function check(condition, message) {
+    if (!condition) throw Error(message);
+  }
+  try {
+    window.$config = {url_ctrl: 'data:text/javascript,export default {}', base_href: ''};
+    const mounted = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('Style binding mount timed out')), 5000);
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve();
+      });
+      observer.observe(card, {attributes: true, attributeFilter: ['style']});
+    });
+    await import('../src/core/main.js');
+    await mounted;
+    mutations.observe(card, {attributes: true, attributeFilter: ['style']});
+    const data = document.querySelector('main').__ctx.data;
+    check(style.opacity === '0.75' && style.getPropertyPriority('opacity') === '', 'take ownership');
+    check(style.color === 'red' && style.marginLeft === '4px' && style.getPropertyValue('--accent') === 'gold', 'mount');
+    writes = 0;
+    data.price++;
+    check(writes === 0 && mutations.takeRecords().length === 0, 'unchanged values caused a write');
+    data.price = 1200;
+    check(writes === 1 && style.opacity === '0.5', 'change only opacity');
+    data.active = false;
+    check(style.opacity === '0.9' && style.getPropertyPriority('opacity') === 'important', 'restore value and priority');
+    check(style.color === '' && getComputedStyle(card).color === 'rgb(0, 0, 255)', 'release to stylesheet');
+    check(style.marginLeft === '3px' && style.marginTop === '', 'restore partial shorthand');
+    check(style.lineHeight === '16px' && style.getPropertyValue('--accent') === '', 'preserve unrelated and remove custom property');
+    // CSSOM cannot serialize the individual sides of a var() shorthand.
+    const bind = value => card.__ctx.expChanged(false, [':style'], value);
+    bind({'--gap': '7px', margin: 'var(--gap)'});
+    check(getComputedStyle(card).marginLeft === '7px', 'variable shorthand');
+    bind({});
+    check(style.marginLeft === '3px' && style.marginRight === '', 'release variable shorthand');
+    bind({paddingLeft: '2px', paddingInlineStart: '8px'});
+    check(getComputedStyle(card).paddingLeft === '8px', 'logical property wins');
+    bind({paddingInlineStart: '8px', paddingLeft: '2px'});
+    check(getComputedStyle(card).paddingLeft === '2px', 'physical property wins after reorder');
+    result.textContent = 'PASS';
+  } catch (error) {
+    result.textContent = 'FAIL: ' + error.message;
+    throw error;
+  } finally {
+    mutations.disconnect();
+  }
+});
+</script>

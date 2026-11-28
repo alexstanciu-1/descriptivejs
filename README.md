@@ -35,3 +35,27 @@ of tokens performs zero class writes, even if their order or contributors change
 
 Serve the repository root and open the [class binding regression](tests/class-binding.html)
 to check these rules in a browser.
+
+## Style bindings
+
+A `:style` object overrides the element’s original inline declarations. For example:
+
+```html
+<article style="opacity: 0.9 !important"
+         :style="soldOut ? {opacity: 0.5, color: 'gray'} : {}">
+```
+
+When `soldOut` becomes false, dropping the keys restores the original inline
+`opacity: 0.9 !important` and removes the inline `color` so the stylesheet can
+supply it again. The binding takes its baseline from the inline style at its
+first evaluation. Use an empty object to release every property. Unchanged
+values cause zero writes to the element. Camel-case names such as
+`backgroundColor`, CSS names such as `background-color`, and custom properties
+such as `--accent` are supported. When a shorthand such as `margin: var(--gap)`
+has no individually serializable sides, or changing the order of logical and
+physical declarations affects precedence, the binding can publish the complete
+inline declaration block. Keep independent script edits to inline styles on
+a separate element if they must survive such updates.
+
+Serve the repository root and open the [style binding regression](tests/style-binding.html)
+to exercise removal, restoration, and unchanged updates.

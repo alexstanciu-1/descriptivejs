@@ -31,6 +31,10 @@ export class DNode
 	#lastText;
 	#staticClasses;
 	#dynamicClasses;
+	#styleInputs;
+	#originalStyle;
+	#renderedStyle;
+	#styleProbe;
 	#_new_ctx;
 	#_obj;
 	
@@ -482,12 +486,7 @@ export class DNode
 				{
 					if (!(typeof($exp_return) === 'object'))
 						throw new Error('Only objects supported in :style');
-					for (var $i in $exp_return)
-					{
-						if ($i[0] === '$')
-							continue;
-						this.dom.style[$i] = $exp_return[$i];
-					}
+					this.updateStyleBinding($exp_return);
 				}
 				else if (($attr_name === 'checked') || ($attr_name === 'selected') || ($attr_name === 'disabled'))
 				{
@@ -514,6 +513,76 @@ export class DNode
 		}
 	}
 	
+	updateStyleBinding($bindings)
+	{
+		const $inputs = [];
+		for (const $key in $bindings)
+		{
+			if ($key[0] !== '$')
+			{
+				const $value = $bindings[$key];
+				$inputs.push($key, $value === null ? '' : `${$value}`);
+			}
+		}
+		if (this.#styleInputs?.length === $inputs.length &&
+			$inputs.every(($value, $index) => $value === this.#styleInputs[$index]))
+			return;
+
+		const $live = this.dom.style;
+		if (!this.#renderedStyle)
+		{
+			this.#originalStyle = $live.cssText;
+			this.#renderedStyle = this.dom.ownerDocument.createElement('span').style;
+			this.#renderedStyle.cssText = this.#originalStyle;
+			this.#styleProbe = this.dom.ownerDocument.createElement('span').style;
+		}
+		// Let CSSOM compose camelCase names, shorthands, and declaration priorities.
+		const $next = this.#styleProbe;
+		$next.cssText = this.#originalStyle;
+		for (let $i = 0; $i < $inputs.length; $i += 2)
+		{
+			const $key = $inputs[$i], $value = $inputs[$i + 1];
+			if ($key.startsWith('--'))
+				$next.setProperty($key, $value);
+			else
+				$next[$key] = $value;
+		}
+		const $previous = this.#renderedStyle;
+		if ($previous.cssText !== $next.cssText)
+		{
+			const $oldKeys = Array.from($previous), $newKeys = Array.from($next);
+			// A variable shorthand may have longhands with no serializable value.
+			// Logical and physical properties can also depend on declaration order.
+			const $opaque = $oldKeys.some($key => !$previous.getPropertyValue($key)) ||
+				$newKeys.some($key => !$next.getPropertyValue($key));
+			let $reordered = false;
+			if ($newKeys.some($key => /-(block|inline)-/.test($key)))
+			{
+				const $patchOrder = $oldKeys.filter($key => $next.getPropertyValue($key))
+					.concat($newKeys.filter($key => !$previous.getPropertyValue($key)));
+				$reordered = $newKeys.some(($key, $index) => $key !== $patchOrder[$index]);
+			}
+			if ($opaque || $reordered)
+				$live.cssText = $next.cssText;
+			else
+			{
+				for (const $key of $previous)
+					if (!$next.getPropertyValue($key))
+						$live.removeProperty($key);
+				for (const $key of $next)
+				{
+					const $value = $next.getPropertyValue($key);
+					const $priority = $next.getPropertyPriority($key);
+					if ($previous.getPropertyValue($key) !== $value || $previous.getPropertyPriority($key) !== $priority)
+						$live.setProperty($key, $value, $priority);
+				}
+			}
+		}
+		this.#styleProbe = $previous;
+		this.#renderedStyle = $next;
+		this.#styleInputs = $inputs;
+	}
+
 	updateClassBinding($bindings)
 	{
 		if (!this.#staticClasses)
