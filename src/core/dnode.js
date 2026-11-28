@@ -514,6 +514,46 @@ export class DNode
 		}
 	}
 	
+	// Change one independent declaration while keeping the CSSOM mirror current for release.
+	#tryUpdateSingleStyle($inputs)
+	{
+		const $previous = this.#styleInputs;
+		if (!$previous || $previous.length !== $inputs.length)
+			return false;
+
+		let $changed = -1;
+		for (let $i = 0; $i < $inputs.length; $i += 2)
+		{
+			const $key = $inputs[$i];
+			if ($previous[$i] !== $key ||
+				($key !== 'color' && $key !== 'opacity' && $key !== 'backgroundColor' && $key !== 'paddingTop'))
+				return false;
+			if ($previous[$i + 1] !== $inputs[$i + 1])
+			{
+				if ($changed !== -1 || $key === 'paddingTop')
+					return false;
+				$changed = $i;
+			}
+		}
+		if ($changed === -1)
+			return false;
+		const $key = $inputs[$changed];
+		const $name = $key === 'backgroundColor' ? 'background-color' : $key;
+		const $value = $inputs[$changed + 1];
+		if (!$value || !CSS.supports($name, $value))
+			return false;
+
+		const $mirror = this.#renderedStyle;
+		const $before = $mirror.getPropertyValue($name);
+		const $priority = $mirror.getPropertyPriority($name);
+		$mirror.setProperty($name, $value);
+		const $after = $mirror.getPropertyValue($name);
+		if ($before !== $after || $priority !== $mirror.getPropertyPriority($name))
+			this.dom.style.setProperty($name, $after, $mirror.getPropertyPriority($name));
+		this.#styleInputs = $inputs;
+		return true;
+	}
+
 	updateStyleBinding($bindings)
 	{
 		const $inputs = [];
@@ -527,6 +567,9 @@ export class DNode
 		}
 		if (this.#styleInputs?.length === $inputs.length &&
 			$inputs.every(($value, $index) => $value === this.#styleInputs[$index]))
+			return;
+
+		if (this.#tryUpdateSingleStyle($inputs))
 			return;
 
 		const $live = this.dom.style;

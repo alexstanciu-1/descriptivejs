@@ -6,6 +6,10 @@
   <article id="card" style="opacity: 0.9 !important; margin-left: 3px; line-height: 16px"
     :style="active ? {opacity: price >= 1200 ? 0.5 : 0.75, color: 'red', margin: '4px', '--accent': 'gold'} : {}"></article>
 </main>
+<section q-data="{ink: 'red', alpha: '0.75', fill: 'white', enabled: true}">
+  <article id="independent" style="color: navy !important; background-color: beige"
+    :style="enabled ? {color: ink, opacity: alpha, backgroundColor: fill, paddingTop: '4px'} : {}"></article>
+</section>
 <pre id="result">Running</pre>
 <script type="module">
 window.addEventListener('load', async () => {
@@ -61,6 +65,40 @@ window.addEventListener('load', async () => {
     check(getComputedStyle(card).paddingLeft === '8px', 'logical property wins');
     bind({paddingInlineStart: '8px', paddingLeft: '2px'});
     check(getComputedStyle(card).paddingLeft === '2px', 'physical property wins after reorder');
+    const independent = document.querySelector('#independent');
+    const inline = independent.style;
+    const model = independent.parentNode.__ctx.data;
+    // Rebuilding the detached declaration writes cssText; the single-property path skips it.
+    const proto = CSSStyleDeclaration.prototype;
+    const cssText = Object.getOwnPropertyDescriptor(proto, 'cssText');
+    let rebuilds = 0;
+    Object.defineProperty(proto, 'cssText', {...cssText, set(value) {
+      rebuilds++;
+      cssText.set.call(this, value);
+    }});
+    try {
+      model.ink = 'blue';
+      check(inline.color === 'blue' && rebuilds === 0, 'fast color');
+      model.alpha = '0.5';
+      check(inline.opacity === '0.5' && rebuilds === 0, 'fast opacity');
+      model.fill = 'gold';
+      check(inline.backgroundColor === 'gold' && rebuilds === 0, 'fast backgroundColor');
+      model.enabled = false;
+      check(rebuilds > 0 && inline.opacity === '' && inline.paddingTop === '', 'release removes new properties');
+      check(inline.color === 'navy' && inline.getPropertyPriority('color') === 'important' &&
+        inline.backgroundColor === 'beige', 'release restores original declarations');
+      bind({margin: '6px', color: 'red'});
+      rebuilds = 0;
+      bind({margin: '6px', color: 'blue'});
+      check(rebuilds > 0 && style.marginLeft === '6px' && style.color === 'blue', 'shorthand sibling uses fallback');
+      rebuilds = 0;
+      bind({margin: '7px', color: 'blue'});
+      check(rebuilds > 0 && style.marginLeft === '7px', 'changed shorthand uses fallback');
+      bind({});
+      check(style.marginLeft === '3px' && style.marginTop === '', 'shorthand release restores baseline');
+    } finally {
+      Object.defineProperty(proto, 'cssText', cssText);
+    }
     result.textContent = 'PASS';
   } catch (error) {
     result.textContent = 'FAIL: ' + error.message;
