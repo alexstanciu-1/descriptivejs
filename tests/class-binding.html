@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Class binding ownership regression</title>
+<main q-data="{price: 'base sale', stock: 'sale', featured: true}">
+  <article id="card" class="base" :class="{0: price, 1: stock, featured: featured}"></article>
+</main>
+<pre id="result">Running</pre>
+<script type="module">
+window.addEventListener('load', async () => {
+  const card = document.querySelector('#card');
+  const result = document.querySelector('#result');
+  const mutations = new MutationObserver(() => {});
+  try {
+    window.$config = {url_ctrl: 'data:text/javascript,export default {}', base_href: ''};
+    const mounted = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('Class binding mount timed out')), 5000);
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve();
+      });
+      observer.observe(card, {attributes: true, attributeFilter: ['class']});
+    });
+    await import('../src/core/main.js');
+    await mounted;
+    mutations.observe(card, {attributes: true, attributeFilter: ['class']});
+    function check(classes, expectedWrites) {
+      const actual = [...card.classList].sort().join(' ');
+      const writes = mutations.takeRecords().length;
+      if (actual !== classes || writes !== expectedWrites)
+        throw Error(`Expected "${classes}" and ${expectedWrites} writes, got "${actual}" and ${writes}`);
+    }
+    const data = document.querySelector('main').__ctx.data;
+    check('base featured sale', 0);
+    data.price = 'sale base sale';
+    check('base featured sale', 0);
+    data.stock = '';
+    check('base featured sale', 0);
+    data.stock = 'sale';
+    data.price = '';
+    check('base featured sale', 0);
+    data.stock = '';
+    check('base featured', 1);
+    data.price = 'featured';
+    data.featured = false;
+    check('base featured', 0);
+    data.price = 'new';
+    check('base new', 2);
+    result.textContent = 'PASS';
+  } catch (error) {
+    result.textContent = 'FAIL: ' + error.message;
+    throw error;
+  } finally {
+    mutations.disconnect();
+  }
+});
+</script>

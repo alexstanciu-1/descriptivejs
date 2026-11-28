@@ -29,6 +29,8 @@ export class DNode
 	level;
 	
 	#lastText;
+	#staticClasses;
+	#dynamicClasses;
 	#_new_ctx;
 	#_obj;
 	
@@ -474,15 +476,7 @@ export class DNode
 				{
 					if (!(typeof($exp_return) === 'object'))
 						throw new Error('Only objects supported in :class');
-					for (var $i in $exp_return)
-					{
-						if ($i[0] === '$')
-							continue;
-						if (/^\d+$/.test($i))
-							this.applyClassListBinding($i, $exp_return[$i]);
-						else
-							$exp_return[$i] ? this.dom.classList.add($i) : this.dom.classList.remove($i);
-					}
+					this.updateClassBinding($exp_return);
 				}
 				else if ($attr_name === 'style')
 				{
@@ -520,18 +514,42 @@ export class DNode
 		}
 	}
 	
-	applyClassListBinding($key, $value)
+	updateClassBinding($bindings)
 	{
-		if (!this.__class_list_bindings)
-			this.__class_list_bindings = {};
-		var $previous = this.__class_list_bindings[$key] || [];
-		for (var $i = 0; $i < $previous.length; $i++)
-			this.dom.classList.remove($previous[$i]);
-
-		var $next = this.normalizeClassListBindingValue($value);
-		this.__class_list_bindings[$key] = $next;
-		for (var $i = 0; $i < $next.length; $i++)
-			this.dom.classList.add($next[$i]);
+		if (!this.#staticClasses)
+		{
+			this.#staticClasses = new Set(this.dom.classList);
+			this.#dynamicClasses = new Set();
+		}
+		const $next = new Set();
+		for (const $key in $bindings)
+		{
+			if ($key[0] === '$')
+				continue;
+			if (/^\d+$/.test($key))
+			{
+				for (const $token of this.normalizeClassListBindingValue($bindings[$key]))
+					$next.add($token);
+			}
+			else if ($bindings[$key])
+				$next.add($key);
+		}
+		for (const $token of this.#dynamicClasses)
+		{
+			if (!$next.has($token))
+			{
+				this.dom.classList.remove($token);
+				this.#dynamicClasses.delete($token);
+			}
+		}
+		for (const $token of $next)
+		{
+			if (!this.#staticClasses.has($token) && !this.#dynamicClasses.has($token))
+			{
+				this.dom.classList.add($token);
+				this.#dynamicClasses.add($token);
+			}
+		}
 	}
 
 	normalizeClassListBindingValue($value)

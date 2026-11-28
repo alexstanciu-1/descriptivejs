@@ -15,3 +15,23 @@ replaces the external edit.
 To run the [browser regression](tests/q-text.html), serve the repository root
 over HTTP and open `/tests/q-text.html`. The page reports PASS or the first
 failed assertion.
+
+## Class bindings
+
+Each entry in a `:class` object can contribute classes to the same element.
+Named entries contribute their class when truthy. Numeric entries accept class
+lists. For example:
+
+```html
+<article class="card" :class="{0: priceClasses, 1: stockClasses, featured: isFeatured}">
+```
+
+Classes present before the first class-binding update are static. Here, `card`
+stays on the element even if a dynamic list includes it and later drops it.
+If both lists include `sale`, either list can release it. The binding removes
+`sale` only when its last contributor releases it. The same rule applies when a
+list and a named entry both supply `featured`. Reevaluating with the same set
+of tokens performs zero class writes, even if their order or contributors change.
+
+Serve the repository root and open the [class binding regression](tests/class-binding.html)
+to check these rules in a browser.
