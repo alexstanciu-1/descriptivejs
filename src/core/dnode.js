@@ -914,7 +914,7 @@ export class DNode
 					{
 						// we need to setup for different DOM elements + a generic one !
 						// this.setupExp($val + " = $event.target.value", '@input', false); // + $_k.substr(2));
-						DLib.dom_listners["input"].push([this.dom, undefined, 'dom-model']);
+						this.listen('input', undefined, 'dom-model');
 					}
 					break;
 				}
@@ -929,7 +929,7 @@ export class DNode
 						{
 							// we need to setup for different DOM elements + a generic one !
 							this.setupExp($val + " = $event ? $event.target.value : undefined", '@input', false); // + $_k.substr(2));
-							DLib.dom_listners["input"].push([this.dom]);
+							this.listen('input');
 						}
 					}
 					else
@@ -958,7 +958,7 @@ export class DNode
 						}
 						// @TODO - better filter this as an event
 						this.setupExp($val, $parts[0], false);
-						DLib.dom_listners[$parts[0].substring(1)].push([this.dom, this.modifs]);
+						this.listen($parts[0].substring(1), this.modifs);
 					}
 					
 					break;
@@ -1287,7 +1287,7 @@ export class DNode
 
 			// remove extra elements
 			for (var $i = $virtual_list.length; $i < this._for_objs.length; $i++)
-				this.__each_child[$i].dom.remove();
+				this.__each_child[$i].remove();
 			if (this._for_objs.length > $virtual_list.length)
 				this.__each_child.length = this._for_objs.length = $virtual_list.length;
 		}
@@ -1330,17 +1330,6 @@ export class DNode
 		// @TODO - if the html is not a single node ... we need to wrap it and loop 
 		// to setup the data
 
-		this.dom.insertAdjacentHTML("afterend", $html);
-
-		const $dom = this.dom.nextElementSibling;
-		if (!$dom)
-		{
-			throw new Error('Failed to find inserted element. ' + $html);
-		}
-
-		// @TODO ... we do not need to create a reactive node ... we just need to scan !
-		// find the parent ... and add it in !!!
-
 		var $model_def;
 		if ($model_promise)
 			var {default: $model_def} = await $model_promise;
@@ -1352,6 +1341,19 @@ export class DNode
 			catch ($ex) {console.warn('JSON parse failed for: ' + $json_possible_url); console.log($ex);}
 		}
 
+		if (!DLib.nodes[this.id])
+			return;
+		this.dom.insertAdjacentHTML("afterend", $html);
+
+		const $dom = this.dom.nextElementSibling;
+		if (!$dom)
+		{
+			throw new Error('Failed to find inserted element. ' + $html);
+		}
+
+		// @TODO ... we do not need to create a reactive node ... we just need to scan !
+		// find the parent ... and add it in !!!
+
 		var $tpl_ctx = this._ctrl_link_ = new DNode();
 		// ways to link it to data !
 		$tpl_ctx.init($dom, this.parent, $tpl_ctx.dom_get_attrs($dom), true, null, $data_obj, $model_def);
@@ -1359,7 +1361,7 @@ export class DNode
 		if ($import_promise)
 		{
 			const {default: $import_obj} = await $import_promise;
-			if ($import_obj)
+			if ($import_obj && DLib.nodes[$tpl_ctx.id])
 			{
 				$tpl_ctx._jsobj_ = new $import_obj;
 				if ($tpl_ctx._jsobj_.boot)
@@ -1378,11 +1380,51 @@ export class DNode
 		delete this._ctrl_link_;
 	}
 	
+	listen(type, modifiers, binding)
+	{
+		DLib.dom_listners[type].push([this.dom, modifiers, binding]);
+		(this.listenerTypes ??= new Set()).add(type);
+	}
+
 	remove()
 	{
-		// @TODO - check if there is more to cleanup !
-		if (this.parent?.children)
-			this.parent.children.splice(this.parent.children.indexOf(this), 1);
+		if (DLib.nodes[this.id] !== this)
+			return;
+		if (this.parent)
+		{
+			const index = this.parent.children.indexOf(this);
+			if (index !== -1)
+				this.parent.children.splice(index, 1);
+		}
+		this.releaseSubtree(this.dom);
 		this.dom.remove();
+	}
+
+	releaseSubtree(root)
+	{
+		delete DLib.nodes[this.id];
+		delete DProxy.changes[this.id];
+		if (this.watchBuckets)
+		{
+			for (const bucket of this.watchBuckets)
+				delete bucket[this.id];
+			this.watchBuckets.clear();
+		}
+		if (this.listenerTypes)
+			for (const type of this.listenerTypes)
+				DLib.dom_listners[type] = DLib.dom_listners[type].filter(entry => entry[0] !== this.dom);
+		if (this.func_method && DLib.functions[this.func_method] === this)
+			delete DLib.functions[this.func_method];
+		for (const child of this.children.slice())
+			if (DLib.nodes[child.id] === child)
+				child.releaseSubtree(root);
+		this.children.length = 0;
+		this.ctrl_dynamic_release();
+		if (this.dom.__ctx === this)
+			delete this.dom.__ctx;
+		// A template's rendered nodes can be siblings of the template itself.
+		if (!root.contains(this.dom))
+			this.dom.remove();
+		this.parent = null;
 	}
 }

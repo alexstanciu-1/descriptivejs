@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Permanent removal and temporary detach</title>
+<main q-data="{rows:[{id:'A',label:'A',visible:true},{id:'B',label:'B',visible:true}]}">
+  <template q-each="item in rows" :key="item.id">
+    <article :data-id="item.id"><template q-if="item.visible">
+      <section><b q-text="item.label"></b><input q-model="item.label"></section>
+    </template></article>
+  </template>
+</main>
+<pre id="result">Running</pre>
+<script type="module">
+window.addEventListener('load', async () => {
+  const result = document.querySelector('#result');
+  function check(ok, why) { if (!ok) throw Error(why); }
+  try {
+    window.$config = {url_ctrl:'data:text/javascript,export default {}', base_href:''};
+    const {DLib} = await import('../src/core/main.js');
+    const {DProxy, DProxyHdl} = await import('../src/core/data-proxy.js');
+    const {DNode} = await import('../src/core/dnode.js');
+    const rowB = () => document.querySelector('article[data-id="B"]');
+    for (let i=0; i<100 && !rowB(); i++) await new Promise(resolve=>setTimeout(resolve,10));
+    const model = document.querySelector('main').__ctx.data;
+    const [a,b] = model.rows;
+    const countNodes = () => Object.keys(DLib.nodes).length;
+    const mounted = countNodes(), listeners = DLib.dom_listners.input.length;
+    let runs = 0, writes = 0;
+    const execute = DNode.prototype.executeExp;
+    DNode.prototype.executeExp = function(...args) {
+      if (args[0] === 'text') runs++;
+      return execute.apply(this,args);
+    };
+    const native = Object.getOwnPropertyDescriptor(HTMLElement.prototype,'innerText');
+    Object.defineProperty(HTMLElement.prototype,'innerText',{...native,set(value){
+      writes++;
+      native.set.call(this,value);
+    }});
+    DProxyHdl.$gp = true;
+    let raw;
+    try { raw = b.$$qproxy$[0]; } finally { DProxyHdl.$gp = false; }
+    function labelWatchers() {
+      return Object.values(raw.$w.label).filter(type => type === 'text' || type.text).length;
+    }
+
+    const first = rowB().querySelector('section');
+    b.visible = false;
+    b.label = 'while hidden';
+    check(!first.isConnected && first.querySelector('b').textContent === b.label, 'hidden branch lost its binding');
+    b.visible = true;
+    check(rowB().querySelector('section') === first && countNodes() === mounted, 'q-if failed to reuse its subtree');
+
+    for (let i=0; i<10; i++) {
+      // Permanently remove a hidden branch on alternate cycles.
+      b.visible = i % 2 === 0;
+      runs = writes = 0;
+      DProxy.begin();
+      b.label = 'queued '+i;
+      model.rows = [a];
+      DProxy.commit();
+      check(!rowB() && runs === 0 && writes === 0, 'removed binding dispatched during commit');
+      b.label = 'removed '+i;
+      check(!runs && !writes && labelWatchers() === 0, 'retired label watcher');
+      check(DLib.dom_listners.input.length === listeners-1, 'retired input listener');
+      b.visible = true;
+      model.rows = [a,b];
+      check(countNodes() === mounted && labelWatchers() === 1, 'registrations accumulated');
+      runs = writes = 0;
+      b.label = 'live '+i;
+      check(runs === 1 && writes === 1 && rowB().querySelector('b').textContent === b.label, 'live binding');
+      check(DLib.dom_listners.input.length === listeners, 'live input listener');
+    }
+    result.textContent='PASS';
+  } catch(error) { result.textContent='FAIL: '+error.message; throw error; }
+});
+</script>

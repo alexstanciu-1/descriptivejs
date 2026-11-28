@@ -201,7 +201,7 @@ export const DLib = {
 				var $modifs = $evs[$i][1];
 				// @TODO - optimise order here
 				
-				if ($node && $modifs && $modifs.away)
+				if ($node?.__ctx && $modifs && $modifs.away)
 				{
 					if (!$node.contains($event.target))
 						$node.__ctx.dom_event($event, $evs[$i][2]);

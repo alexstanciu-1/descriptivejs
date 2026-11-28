@@ -106,7 +106,7 @@ export const DProxy = {
 				for (var $id in $m_list)
 				{
 					var [$changes, $node] = $m_list[$id];
-					if ($changes === undefined)
+					if ($changes === undefined || !DLib.nodes[$id])
 						continue;
 					if (typeof($changes) !== 'object')
 						$changes = {[$changes]: true};
@@ -161,11 +161,21 @@ export const DProxyHdl = {
 		const $wp = ($w[$prop] || ($w[$prop] = {}));
 		const $existing = $wp[$node_id];
 		if ($existing === undefined)
+		{
+			const node = DLib.nodes[$node_id];
+			if (node)
+				(node.watchBuckets ??= new Set()).add($wp);
 			$wp[$node_id] = $type;
-		else if (typeof($existing) === 'object')
-			$existing[$type] = true;
+		}
 		else if ($existing !== $type)
-			$wp[$node_id] = {[$existing]: true, [$type]: true};
+		{
+			const types = typeof $existing === 'object' ? $existing : {[$existing]: true};
+			if (typeof $type === 'object')
+				Object.assign(types, $type);
+			else
+				types[$type] = true;
+			$wp[$node_id] = types;
+		}
 	},
 
 	// obj_id_next: 1, 
@@ -241,12 +251,7 @@ export const DProxyHdl = {
 				{
 					var $dw = DProxy.wts[$i];
 					var $w = obj.$w || (obj.$w = {});
-					var $wp = ($w[prop] || ($w[prop] = {}));
-					var $has_el = $wp[$dw[0]];
-					if ($has_el) // is an array
-						Object.assign($has_el, $dw[1]);
-					else
-						$wp[$dw[0]] = $dw[1];
+					this.registerWatch($w, prop, $dw[0], $dw[1]);
 				}
 			}
 		}
@@ -523,12 +528,7 @@ export const DProxyHdl = {
 				{
 					var $dw = DProxy.wts[$i];
 					var $w = obj.$w || (obj.$w = {});
-					var $wp = ($w[prop] || ($w[prop] = {}));
-					var $has_el = $wp[$dw[0]];
-					if ($has_el) // is an array
-						Object.assign($has_el, $dw[1]);
-					else
-						$wp[$dw[0]] = $dw[1];
+					this.registerWatch($w, prop, $dw[0], $dw[1]);
 				}
 			}
 		}
