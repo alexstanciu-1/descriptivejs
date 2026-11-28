@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>q-text ownership regression</title>
+<main q-data="{price: 4200, other: 1}">
+  <span id="label" q-text="(price - price % 100) / 100">placeholder</span>
+  <span q-text="other"></span>
+</main>
+<pre id="result">Running</pre>
+<script type="module">
+window.addEventListener('load', async () => {
+  const label = document.querySelector('#label');
+  const result = document.querySelector('#result');
+  const native = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
+  let writes = 0;
+  Object.defineProperty(label, 'innerText', {
+    get() { throw Error('q-text read rendered text'); },
+    set(value) { native.set.call(this, value); writes++; }
+  });
+  function check(text, count) {
+    if (label.textContent !== text || writes !== count)
+      throw Error(`Expected "${text}" after ${count} writes, got "${label.textContent}" after ${writes}`);
+  }
+  try {
+    // Exercise normal application boot with an empty URL controller.
+    window.$config = {url_ctrl: 'data:text/javascript,export default {}', base_href: ''};
+    const mounted = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('q-text mount timed out')), 5000);
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve();
+      });
+      observer.observe(label, {childList: true});
+    });
+    await import('../src/core/main.js');
+    await mounted;
+    check('42', 1);
+    const data = document.querySelector('main').__ctx.data;
+    data.price++;
+    check('42', 1);
+    label.textContent = 'External edit';
+    data.other++;
+    check('External edit', 1);
+    data.price++;
+    check('External edit', 1);
+    data.price = 4300;
+    check('43', 2);
+
+    // Exercise computed results of different types on the same binding.
+    const bind = value => label.__ctx.expChanged(false, ['text'], value);
+    bind('43');
+    check('43', 2);
+    bind(null);
+    check('', 3);
+    bind('');
+    check('', 3);
+    bind(undefined);
+    check('undefined', 4);
+    result.textContent = 'PASS';
+  } catch (error) {
+    result.textContent = 'FAIL: ' + error.message;
+    throw error;
+  }
+});
+</script>

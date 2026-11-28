@@ -28,6 +28,7 @@ export class DNode
 	exps = {};
 	level;
 	
+	#lastText;
 	#_new_ctx;
 	#_obj;
 	
@@ -431,9 +432,13 @@ export class DNode
 		{
 			if (!$has_exp)
 				$exp_return = this.executeExp($what);
-			// @TODO ... in case of error ...
-			if (this.dom.innerText !== $exp_return)
-				this.dom.innerText = $exp_return;
+			// Match the innerText setter's string conversion, including null as empty text.
+			const $text = ($exp_return === null) ? '' : `${$exp_return}`;
+			if (this.#lastText !== $text)
+			{
+				this.dom.innerText = $text;
+				this.#lastText = $text;
+			}
 		}
 		else if ($what === 'html')
 		{
