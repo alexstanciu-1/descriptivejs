@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click handler transaction boundaries</title>
+<main q-data="{price:10,quantity:2}">
+  <b q-text="price * quantity"></b>
+  <button @click="price = 5; $dom.dataset.between = $dom.previousElementSibling.textContent; quantity = 4">Update</button>
+</main>
+<pre id="result">Running</pre>
+<script type="module">
+window.addEventListener('load', async () => {
+  const result = document.querySelector('#result');
+  try {
+    window.$config = {url_ctrl:'data:text/javascript,export default {}', base_href:''};
+    await import('../src/core/main.js');
+    const {DProxy} = await import('../src/core/data-proxy.js');
+    const total = document.querySelector('b');
+    const button = document.querySelector('button');
+    for (let i = 0; i < 100 && total.textContent !== '20'; i++)
+      await new Promise(resolve => setTimeout(resolve, 10));
+    if (total.textContent !== '20') throw Error('Initial total did not mount');
+
+    const mutations = new MutationObserver(() => {});
+    mutations.observe(total, {childList:true, characterData:true, subtree:true});
+    button.click();
+    if (button.dataset.between !== '10' || total.textContent !== '20' || mutations.takeRecords().length !== 2)
+      throw Error('Expected the click to publish 20 → 10 → 20');
+
+    const data = document.querySelector('main').__ctx.data;
+    if (!DProxy.begin()) throw Error('Unexpected open transaction');
+    try {
+      data.price = 10;
+      if (total.textContent !== '20') throw Error('Transaction published an intermediate total');
+      data.quantity = 2;
+    } finally {
+      DProxy.commit();
+    }
+    if (total.textContent !== '20' || mutations.takeRecords().length !== 0)
+      throw Error('Restoring the original inputs in one transaction should preserve the displayed total');
+    result.textContent = 'PASS';
+  } catch (error) {
+    result.textContent = 'FAIL: ' + error.message;
+    throw error;
+  }
+});
+</script>
