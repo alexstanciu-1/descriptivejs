@@ -152,21 +152,42 @@ export const DProxy = {
 	}
 };
 
+function queueSubscribers(subscribers)
+{
+	if (!subscribers)
+		return;
+	for (const [id, bindings] of subscribers)
+	{
+		let pending = DProxy.changes[id];
+		if (!pending)
+		{
+			DProxy.changes[id] = typeof bindings === 'object' ? {...bindings} : bindings;
+			continue;
+		}
+		if (typeof pending !== 'object')
+			pending = DProxy.changes[id] = {[pending]: true};
+		if (typeof bindings === 'object')
+			Object.assign(pending, bindings);
+		else
+			pending[bindings] = true;
+	}
+}
+
 // @TODO - the set of changes must recurse !
 
 export const DProxyHdl = {
 
 	registerWatch: function($w, $prop, $node_id, $type, reads)
 	{
-		const $wp = ($w[$prop] || ($w[$prop] = {}));
+		const $wp = ($w[$prop] || ($w[$prop] = new Map()));
 		reads?.add($wp);
-		const $existing = $wp[$node_id];
+		const $existing = $wp.get($node_id);
 		if ($existing === undefined)
 		{
 			const node = DLib.nodes[$node_id];
 			if (node)
 				(node.watchBuckets ??= new Set()).add($wp);
-			$wp[$node_id] = $type;
+			$wp.set($node_id, $type);
 		}
 		else if ($existing !== $type)
 		{
@@ -175,7 +196,7 @@ export const DProxyHdl = {
 				Object.assign(types, $type);
 			else
 				types[$type] = true;
-			$wp[$node_id] = types;
+			$wp.set($node_id, types);
 		}
 	},
 
@@ -389,53 +410,12 @@ export const DProxyHdl = {
 				obj[prop] = value;
 			}
 			
-			let $w_prop, $w_any, $ow;
-			
-			if ($debug)
-				console.log(' ----- set | $has_changes: ', $has_changes, obj.$w);
-			
-			/*if ($debug && (prop == 0))
+			if ($has_changes && obj.$w)
 			{
-				// console.log('$ow[DAnyProp_Sym]', obj.$w[DAnyProp_Sym]);
-				// alert('yak!');
-			}*/
-						
-			if ($has_changes && ($ow = obj.$w))
-			{
-				$w_prop = $ow[prop];
-				// DLib.log('$watchers before', DProxy.changes);
-				for (let $id in $w_prop)
-				{
-					var $wtch = $w_prop[$id];
-					var $dli = DProxy.changes[$id];
-					if ($dli)
-					{
-						if (typeof($dli) !== 'object')
-							$dli = DProxy.changes[$id] = {[$dli]: true};
-						(typeof($wtch) === 'object') ? Object.assign($dli, $wtch) : $dli[$wtch] = true;
-					}
-					else
-						DProxy.changes[$id] = typeof $wtch === 'object' ? {...$wtch} : $wtch;
-				}
- 
-				$w_any = $ow[DAnyProp_Sym];
-				// console.log('sggggg', $w_any, DProxy.changes);
-				for (let $id in $w_any)
-				{
-					var $wtch = $w_any[$id];
-					var $dli = DProxy.changes[$id];
-					if ($dli)
-					{
-						if (typeof($dli) !== 'object')
-							$dli = DProxy.changes[$id] = {[$dli]: true};
-						(typeof($wtch) === 'object') ? Object.assign($dli, $wtch) : ($dli[$wtch] = true);
-					}
-					else
-						DProxy.changes[$id] = typeof $wtch === 'object' ? {...$wtch} : $wtch;
-				}
-				// DLib.log('$watchers after', DProxy.changes);
+				queueSubscribers(obj.$w[prop]);
+				queueSubscribers(obj.$w[DAnyProp_Sym]);
 			}
-			
+
 			if (val_is_obj)
 			{
 				if ($recursive && (byRef !== true)) //  (... || $has_changes) - I don't think is needed
