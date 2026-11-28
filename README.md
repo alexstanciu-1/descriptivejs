@@ -35,3 +35,25 @@ of tokens performs zero class writes, even if their order or contributors change
 
 Serve the repository root and open the [class binding regression](tests/class-binding.html)
 to check these rules in a browser.
+
+## Keyed list refresh
+
+Use a stable key when refreshed records should keep their reactive proxy and
+their rendered row, including draft input on that row:
+
+```html
+<template q-each="product in products" :key="product.id">
+  <li><span q-text="product.name"></span><input></li>
+</template>
+```
+
+A mounted keyed loop registers the identity fields for its reactive array.
+Assign a fresh array of records to refresh it. Matching records are updated
+in place, surviving rows move to the new order, and new keys get new rows.
+Keys must be unique among siblings. Use an item property path, or several
+comma-separated paths for a composite key. Each component must be a string
+or finite number. Views sharing an array must agree on the identity fields.
+Unkeyed loops keep their existing refresh behavior.
+
+Serve the repository root and open [the recursive keyed-tree regression](tests/keyed-tree.html)
+to check row and proxy identity, focus, selection, and draft text across refreshes.
