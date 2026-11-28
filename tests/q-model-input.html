@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Text input model across q-if detach</title>
+<main q-data="{visible:true,leaf:{label:'B'}}">
+  <template q-if="visible"><section>
+    <b q-text="leaf.label"></b>
+    <input q-model="leaf.label">
+    <input type="text" q-model="leaf.label">
+  </section></template>
+</main>
+<pre id="result">Running</pre>
+<script type="module">
+window.addEventListener('load', async () => {
+  const result = document.querySelector('#result');
+  try {
+    window.$config = {url_ctrl:'data:text/javascript,export default {}', base_href:''};
+    await import('../src/core/main.js');
+    const main = document.querySelector('main');
+    for (let i=0; i<100 && !main.querySelector('input'); i++) await new Promise(resolve=>setTimeout(resolve,10));
+    const data = main.__ctx.data;
+    const [implicit, explicit] = main.querySelectorAll('input');
+    const label = main.querySelector('b'), failures = [];
+    function check(stage, expected, connected) {
+      if (implicit.isConnected !== connected || explicit.isConnected !== connected ||
+          data.leaf.label !== expected || label.textContent !== expected ||
+          implicit.value !== expected || explicit.value !== expected)
+        failures.push(`${stage}: model=${data.leaf.label}, label=${label.textContent}, implicit="${implicit.value}", explicit="${explicit.value}"`);
+    }
+    check('mount', 'B', true);
+    data.leaf.label = 'Visible edit';
+    check('visible edit', 'Visible edit', true);
+    data.visible = false;
+    data.leaf.label = 'Hidden edit';
+    check('hidden edit', 'Hidden edit', false);
+    data.visible = true;
+    check('reopen', 'Hidden edit', true);
+    if (main.querySelector('input') !== implicit) failures.push('reopened a different input');
+    implicit.value = 'Typed';
+    implicit.dispatchEvent(new Event('input', {bubbles:true}));
+    check('input event', 'Typed', true);
+    if (failures.length) throw Error(failures.join('; '));
+    result.textContent = 'PASS';
+  } catch(error) { result.textContent='FAIL: '+error.message; throw error; }
+});
+</script>

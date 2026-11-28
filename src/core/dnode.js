@@ -279,7 +279,7 @@ export class DNode
 			
 			if ((this.dom.tagName === 'INPUT') || (this.dom.tagName === 'TEXTAREA'))
 			{
-				var $inp_type = (this.dom.tagName === 'TEXTAREA') ? 'textarea' : this.dom.getAttribute('type');
+				var $inp_type = this.dom.type;
 				if (($inp_type === 'text') || ($inp_type === 'hidden') || ($inp_type === 'textarea') || ($inp_type === 'email') || ($inp_type === 'number') || ($inp_type === 'password') || ($inp_type === 'search') || ($inp_type === 'url') || ($inp_type === 'week'))
 					this.dom.value = (($exp_return === undefined) || ($exp_return === null)) ? "" : $exp_return;
 				else if ($inp_type === 'radio')
@@ -1150,7 +1150,7 @@ export class DNode
 	{
 		if ((this.dom.tagName === 'INPUT') || (this.dom.tagName === 'TEXTAREA'))
 		{
-			var $inp_type = (this.dom.tagName === 'TEXTAREA') ? 'textarea' : this.dom.getAttribute('type');
+			var $inp_type = this.dom.type;
 			if (($inp_type === 'text') || ($inp_type === 'hidden') || ($inp_type === 'textarea') || ($inp_type === 'email') || ($inp_type === 'number') || ($inp_type === 'password') || ($inp_type === 'search') || ($inp_type === 'url') || ($inp_type === 'week'))
 				return this.dom.value;
 			else if ($inp_type === 'radio')
