@@ -155,6 +155,18 @@ export const DProxy = {
 
 export const DProxyHdl = {
 
+	registerWatch: function($w, $prop, $node_id, $type)
+	{
+		const $wp = ($w[$prop] || ($w[$prop] = {}));
+		const $existing = $wp[$node_id];
+		if ($existing === undefined)
+			$wp[$node_id] = $type;
+		else if (typeof($existing) === 'object')
+			$existing[$type] = true;
+		else if ($existing !== $type)
+			$wp[$node_id] = {[$existing]: true, [$type]: true};
+	},
+
 	// obj_id_next: 1, 
 	$gp: false, // get proxy
 	$md: undefined, // data model
@@ -187,7 +199,7 @@ export const DProxyHdl = {
 			{
 				// for must wildcard listen on all the properties
 				const $rw = obj.$w || (obj.$w = {});
-				($rw[DAnyProp_Sym] || ($rw[DAnyProp_Sym] = {}))[DProxy.wt[0]] = DProxy.wt[1];
+				this.registerWatch($rw, DAnyProp_Sym, DProxy.wt[0], DProxy.wt[1]);
 			}
 			return undefined;
 		}
@@ -218,7 +230,7 @@ export const DProxyHdl = {
 					// console.log("Before: ", JSON.stringify(obj.$w), DProxy.wt);
 				// console.log('watch::', prop, DProxy.wt[1], DProxy.wt[0], ' | obj: ', obj, ' | proxy: ', proxy);
 				const $w = obj.$w || (obj.$w = {});
-				($w[prop] || ($w[prop] = {}))[DProxy.wt[0]] = DProxy.wt[1];
+				this.registerWatch($w, prop, DProxy.wt[0], DProxy.wt[1]);
 			}
 			// either one or a list
 			else if (DProxy.wts !== null)
@@ -388,7 +400,11 @@ export const DProxyHdl = {
 					var $wtch = $w_prop[$id];
 					var $dli = DProxy.changes[$id];
 					if ($dli)
+					{
+						if (typeof($dli) !== 'object')
+							$dli = DProxy.changes[$id] = {[$dli]: true};
 						(typeof($wtch) === 'object') ? Object.assign($dli, $wtch) : $dli[$wtch] = true;
+					}
 					else
 						DProxy.changes[$id] = $wtch;
 				}
@@ -399,8 +415,10 @@ export const DProxyHdl = {
 				{
 					var $wtch = $w_any[$id];
 					var $dli = DProxy.changes[$id];
-					if ($dli && (typeof($dli) === 'object'))
+					if ($dli)
 					{
+						if (typeof($dli) !== 'object')
+							$dli = DProxy.changes[$id] = {[$dli]: true};
 						(typeof($wtch) === 'object') ? Object.assign($dli, $wtch) : ($dli[$wtch] = true);
 					}
 					else
@@ -492,7 +510,7 @@ export const DProxyHdl = {
 					// console.log("Before: ", JSON.stringify(obj.$w), DProxy.wt);
 				// console.log('watch::', prop, DProxy.wt[1], DProxy.wt[0], ' | obj: ', obj, ' | proxy: ', proxy);
 				const $w = obj.$w || (obj.$w = {});
-				($w[prop] || ($w[prop] = {}))[DProxy.wt[0]] = DProxy.wt[1];
+				this.registerWatch($w, prop, DProxy.wt[0], DProxy.wt[1]);
 			}
 			// either one or a list
 			else if (DProxy.wts !== null)

@@ -473,7 +473,10 @@ export class DNode
 					{
 						if ($i[0] === '$')
 							continue;
-						$exp_return[$i] ? this.dom.classList.add($i) : this.dom.classList.remove($i);
+						if (/^\d+$/.test($i))
+							this.applyClassListBinding($i, $exp_return[$i]);
+						else
+							$exp_return[$i] ? this.dom.classList.add($i) : this.dom.classList.remove($i);
 					}
 				}
 				else if ($attr_name === 'style')
@@ -512,6 +515,44 @@ export class DNode
 		}
 	}
 	
+	applyClassListBinding($key, $value)
+	{
+		if (!this.__class_list_bindings)
+			this.__class_list_bindings = {};
+		var $previous = this.__class_list_bindings[$key] || [];
+		for (var $i = 0; $i < $previous.length; $i++)
+			this.dom.classList.remove($previous[$i]);
+
+		var $next = this.normalizeClassListBindingValue($value);
+		this.__class_list_bindings[$key] = $next;
+		for (var $i = 0; $i < $next.length; $i++)
+			this.dom.classList.add($next[$i]);
+	}
+
+	normalizeClassListBindingValue($value)
+	{
+		if (($value === undefined) || ($value === null) || ($value === false))
+			return [];
+		if (Array.isArray($value))
+		{
+			var $classes = [];
+			for (var $i = 0; $i < $value.length; $i++)
+				$classes = $classes.concat(this.normalizeClassListBindingValue($value[$i]));
+			return Array.from(new Set($classes));
+		}
+		if (typeof($value) === 'object')
+		{
+			var $classes = [];
+			for (var $class_name in $value)
+			{
+				if (($class_name[0] !== '$') && $value[$class_name])
+					$classes.push($class_name);
+			}
+			return $classes;
+		}
+		return String($value).split(/\s+/g).filter(($class_name) => $class_name.length > 0);
+	}
+
 	createLoopNode($index, $dom_frag, $item_data)
 	{
 		var $i = $index;
